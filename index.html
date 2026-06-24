@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>기후변화과학 퀴즈대회 예상 문제</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.3.2/papaparse.min.js"></script>
+    <style>
+        body { font-family: 'Pretendard', 'Malgun Gothic', sans-serif; background-color: #f0f4f8; text-align: center; padding: 40px 20px; color: #333; }
+        .quiz-container { background: white; max-width: 650px; margin: auto; padding: 35px 25px; border-radius: 12px; box-shadow: 0 4px 15px rgba(0,0,0,0.05); }
+        h2 { color: #1a73e8; margin-bottom: 10px; }
+        .progress { font-size: 0.9em; color: #666; margin-bottom: 25px; font-weight: bold; background: #e8f0fe; display: inline-block; padding: 5px 15px; border-radius: 20px; }
+        .question { font-size: 1.25em; margin-bottom: 25px; font-weight: bold; word-break: keep-all; line-height: 1.6; text-align: left; }
+        
+        .options button { display: block; width: 100%; padding: 15px; margin: 10px 0; border: 1px solid #dcdcdc; border-radius: 8px; background: #fff; font-size: 1.05em; cursor: pointer; transition: 0.2s; text-align: left; }
+        .options button:hover:not(:disabled) { background: #f1f3f4; border-color: #c0c0c0; }
+        .options button:disabled { cursor: not-allowed; color: #555; }
+        
+        .short-answer-container { display: flex; gap: 10px; margin-top: 15px; }
+        .short-answer-container input { flex: 1; padding: 15px; border: 1px solid #dcdcdc; border-radius: 8px; font-size: 1.05em; }
+        .short-answer-container button { padding: 15px 25px; background: #34a853; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1.05em; font-weight: bold; white-space: nowrap; }
+        .short-answer-container button:hover:not(:disabled) { background: #2d9047; }
+        
+        #result { margin-top: 25px; font-weight: bold; font-size: 1.3em; }
+        .explanation { display: none; margin-top: 20px; padding: 20px; background-color: #e8f0fe; border-left: 6px solid #1a73e8; border-radius: 6px; font-size: 1em; text-align: left; line-height: 1.6; color: #202124; }
+        
+        #next-btn { display: none; margin: 30px auto 0; padding: 14px 28px; background: #1a73e8; color: white; border: none; border-radius: 8px; cursor: pointer; font-size: 1.1em; font-weight: bold; width: 100%; }
+        #next-btn:hover { background: #1557b0; }
+        #loading { font-size: 1.2em; color: #1a73e8; margin-bottom: 20px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div class="quiz-container">
+    <h2>🌍 기후변화과학 퀴즈대회</h2>
+    <div class="progress" id="progress-text" style="display: none;">준비 중...</div>
+    
+    <div id="loading">🚀 400문제를 불러오는 중입니다... 잠시만 기다려주세요!</div>
+    
+    <div id="quiz" style="display: none;">
+        <div class="question" id="question-text">문제가 여기에 나옵니다.</div>
+        <div class="options" id="options"></div>
+    </div>
+    <div id="result"></div>
+    <div class="explanation" id="explanation"></div>
+    <button id="next-btn">다음 문제 ➔</button>
+</div>
+
+<script>
+    let quizData = [];
+    let currentQuestion = 0;
+    
+    const loadingEl = document.getElementById("loading");
+    const quizEl = document.getElementById("quiz");
+    const questionEl = document.getElementById("question-text");
+    const optionsEl = document.getElementById("options");
+    const resultEl = document.getElementById("result");
+    const explanationEl = document.getElementById("explanation");
+    const nextBtn = document.getElementById("next-btn");
+    const progressEl = document.getElementById("progress-text");
+
+    // GitHub에 올라간 quiz.csv 파일 읽어오기
+    Papa.parse("quiz.csv", {
+        download: true,
+        header: true, 
+        skipEmptyLines: true, 
+        complete: function(results) {
+            quizData = results.data.map(row => {
+                let options = [];
+                if (row.종류 === 'ox') {
+                    options = [row.보기1, row.보기2].filter(Boolean);
+                } else if (row.종류 === 'mcq') {
+                    options = [row.보기1, row.보기2, row.보기3, row.보기4].filter(Boolean); 
+                }
+                return {
+                    type: row.종류,
+                    question: row.문제,
+                    options: options,
+                    answer: String(row.정답).trim(),
+                    explanation: row.해설
+                };
+            });
+            
+            loadingEl.style.display = "none";
+            progressEl.style.display = "inline-block";
+            quizEl.style.display = "block";
+            loadQuestion();
+        },
+        error: function() {
+            loadingEl.innerText = "❌ quiz.csv 파일을 찾을 수 없습니다. 대소문자를 확인하고 파일이 잘 올라갔는지 확인해주세요!";
+            loadingEl.style.color = "red";
+        }
+    });
+
+    function loadQuestion() {
+        resultEl.innerText = "";
+        explanationEl.style.display = "none";
+        explanationEl.innerText = "";
+        nextBtn.style.display = "none";
+        optionsEl.innerHTML = "";
+        
+        const currentQuiz = quizData[currentQuestion];
+        progressEl.innerText = `총 400문제 중 ${currentQuestion + 1}번 문제`;
+        questionEl.innerText = `Q. ` + currentQuiz.question;
+
+        if (currentQuiz.type === "ox" || currentQuiz.type === "mcq") {
+            currentQuiz.options.forEach(option => {
+                const button = document.createElement("button");
+                button.innerText = option;
+                button.onclick = () => checkAnswer(option, button);
+                optionsEl.appendChild(button);
+            });
+        } else if (currentQuiz.type === "short") {
+            const container = document.createElement("div");
+            container.className = "short-answer-container";
+            const input = document.createElement("input");
+            input.type = "text";
+            input.placeholder = "정답을 입력하세요 (띄어쓰기 주의)";
+            input.id = "short-input";
+            input.autocomplete = "off";
+            
+            const submitBtn = document.createElement("button");
+            submitBtn.innerText = "제출";
+            submitBtn.onclick = () => checkAnswer(input.value.trim(), submitBtn);
+
+            input.addEventListener("keypress", function(event) {
+                if (event.key === "Enter") { event.preventDefault(); submitBtn.click(); }
+            });
+            
+            container.appendChild(input);
+            container.appendChild(submitBtn);
+            optionsEl.appendChild(container);
+            
+            // 문제 나오면 바로 입력할 수 있게 커서 깜빡임 활성화
+            setTimeout(() => input.focus(), 100);
+        }
+    }
+
+    function checkAnswer(userAnswer, element) {
+        if(!userAnswer) return; // 빈칸 제출 방지
+        
+        const currentQuiz = quizData[currentQuestion];
+        // 주관식의 경우 띄어쓰기 차이로 틀리는 것을 막기 위해 공백 제거 후 비교
+        const cleanUserAnswer = userAnswer.replace(/\s+/g, "");
+        const cleanCorrectAnswer = currentQuiz.answer.replace(/\s+/g, "");
+        
+        const isCorrect = (currentQuiz.type === "short") ? (cleanUserAnswer === cleanCorrectAnswer) : (userAnswer === currentQuiz.answer);
+        
+        // 버튼 및 입력창 비활성화
+        if (currentQuiz.type === "short") {
+            document.getElementById("short-input").disabled = true;
+            element.disabled = true;
+        } else {
+            const allButtons = optionsEl.querySelectorAll("button");
+            allButtons.forEach(btn => btn.disabled = true);
+        }
+
+        // 정답 확인 및 스타일 변경
+        if (isCorrect) {
+            resultEl.innerText = "🎉 정답입니다!";
+            resultEl.style.color = "#188038";
+            if (currentQuiz.type !== "short") { 
+                element.style.background = "#e6f4ea"; 
+                element.style.borderColor = "#188038"; 
+                element.style.fontWeight = "bold";
+            }
+        } else {
+            resultEl.innerText = "❌ 오답입니다. (정답: " + currentQuiz.answer + ")";
+            resultEl.style.color = "#d93025";
+            if (currentQuiz.type !== "short") { 
+                element.style.background = "#fce8e6"; 
+                element.style.borderColor = "#d93025"; 
+            }
+        }
+
+        // 해설 및 다음 버튼 보여주기
+        explanationEl.innerHTML = "<strong>💡 해설:</strong><br>" + currentQuiz.explanation;
+        explanationEl.style.display = "block";
+        nextBtn.style.display = "block";
+    }
+
+    nextBtn.onclick = () => {
+        currentQuestion++;
+        if (currentQuestion < quizData.length) {
+            loadQuestion();
+        } else {
+            progressEl.style.display = "none";
+            questionEl.innerText = "🏆 축하합니다! 400문제를 모두 마스터했습니다!\n기후변화과학 퀴즈대회에서 좋은 결과가 있기를 응원할게요!";
+            questionEl.style.textAlign = "center";
+            optionsEl.innerHTML = "";
+            resultEl.innerText = "";
+            explanationEl.style.display = "none";
+            nextBtn.style.display = "none";
+        }
+    };
+</script>
+
+</body>
+</html>
